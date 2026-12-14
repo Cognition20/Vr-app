@@ -1,0 +1,44 @@
+{
+  "reportId": "28eada0e-3a23-4b1a-8966-32787888ac9b",
+  "userId": "user-abd5c951",
+  "sessionId": "1bc7aeb1ddee",
+  "scenarioId": "lab3-wizard",
+  "deviceModel": "To Be Filled By O.E.M. (To Be Filled By O.E.M.)",
+  "appVersion": "0.1.0",
+  "startedAtUtc": "2026-12-14T08:38:48.3341357Z",
+  "finishedAtUtc": "2026-12-14T08:39:08.9730277Z",
+  "totalDurationSec": 20.639999389648439,
+  "totalErrors": 1,
+  "stepsCompleted": 3,
+  "stepsTotal": 3,
+  "completed": true,
+  "steps": [
+    {
+      "index": 1,
+      "title": "Яка мова використовується для написання скриптів у Unity?",
+      "durationSec": 0.7599999904632568,
+      "errors": 1,
+      "errorMessages": [
+        "0,8s: Обрано \"PHP\", правильно \"C#\""
+      ],
+      "completed": true
+    },
+    {
+      "index": 2,
+      "title": "Який компонент відповідає за фізику об'єкта в Unity?",
+      "durationSec": 3.2899999618530275,
+      "errors": 0,
+      "errorMessages": [],
+      "completed": true
+    },
+    {
+      "index": 3,
+      "title": "Для чого використовується Canvas?",
+      "durationSec": 2.569999933242798,
+      "errors": 0,
+      "errorMessages": [],
+      "completed": true
+    }
+  ],
+  "receivedAt": "2026-12-14T08:39:09Z"
+}

@@ -1,80 +1,145 @@
-﻿using TMPro;
+﻿
+using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
-[System.Serializable]
-public class FormData
-{
-    public bool showHints = true;
-    public bool highlightSlots = true;
-    public float volume = 0.5f;
-    public string userName = "";
-}
-
 public class FormController : MonoBehaviour
 {
-    const string Key = "form_data";
+    [Header("UI Elements")]
+    public Toggle SoundToggle;
+    public Slider SoundSlider;
+    public Button SaveButton;
+    public Button ResetButton;
+    public TMP_InputField InputField;
+    public Button MenuButton;
 
-    [SerializeField] Toggle hintsToggle;
-    [SerializeField] Toggle highlightToggle;
-    [SerializeField] Slider volumeSlider;
-    [SerializeField] TMP_Text volumeLabel;
-    [SerializeField] TMP_InputField nameInput;
-    [SerializeField] Button saveButton;
-    [SerializeField] Button resetButton;
-    [SerializeField] TMP_Text statusText;
+    [Header("Navigation")]
+    public GameObject MainMenuPanel;
+    public GameObject FormPanel;
 
-    FormData data = new FormData();
+    [Header("Default Values")]
+    public float DefaultVolume = 0.5f;
+    public string DefaultName = "Player";
+
+    private const string SoundKey = "SoundEnabled";
+    private const string VolumeKey = "SoundVolume";
+    private const string NameKey = "PlayerName";
 
     void Awake()
     {
-        volumeSlider.onValueChanged.AddListener(v => volumeLabel.text = $"Гучність: {Mathf.RoundToInt(v * 100)}%");
-        saveButton.onClick.AddListener(Save);
-        resetButton.onClick.AddListener(ResetToDefaults);
+        // Підключення кнопок
+        SaveButton.onClick.AddListener(SaveData);
+        ResetButton.onClick.AddListener(ResetData);
+        MenuButton.onClick.AddListener(ReturnToMenu);
+
+        // Відстеження змін налаштувань
+        SoundToggle.onValueChanged.AddListener(OnSoundChanged);
+        SoundSlider.onValueChanged.AddListener(OnVolumeChanged);
     }
 
-    void OnEnable() => Load();
-
-    void Apply(FormData d)
+    void Start()
     {
-        hintsToggle.SetIsOnWithoutNotify(d.showHints);
-        highlightToggle.SetIsOnWithoutNotify(d.highlightSlots);
-        volumeSlider.SetValueWithoutNotify(d.volume);
-        volumeLabel.text = $"Гучність: {Mathf.RoundToInt(d.volume * 100)}%";
-        nameInput.SetTextWithoutNotify(d.userName);
+        LoadData();
     }
 
-    void Load()
+    // Завантаження збережених даних
+    public void LoadData()
     {
-        data = PlayerPrefs.HasKey(Key)
-            ? JsonUtility.FromJson<FormData>(PlayerPrefs.GetString(Key))
-            : new FormData();
-        Apply(data);
-        statusText.text = "";
+        SoundToggle.SetIsOnWithoutNotify(
+            PlayerPrefs.GetInt(SoundKey, 1) == 1
+        );
+
+        SoundSlider.SetValueWithoutNotify(
+            PlayerPrefs.GetFloat(VolumeKey, DefaultVolume)
+        );
+
+        InputField.SetTextWithoutNotify(
+            PlayerPrefs.GetString(NameKey, DefaultName)
+        );
+
+        ApplySoundSettings();
     }
 
-    void Save()
+    // Збереження даних
+    public void SaveData()
     {
-        if (string.IsNullOrWhiteSpace(nameInput.text))
-        {
-            statusText.text = "Введіть ім'я.";
-            return;
-        }
-        data.showHints = hintsToggle.isOn;
-        data.highlightSlots = highlightToggle.isOn;
-        data.volume = volumeSlider.value;
-        data.userName = nameInput.text.Trim();
+        PlayerPrefs.SetInt(
+            SoundKey,
+            SoundToggle.isOn ? 1 : 0
+        );
 
-        PlayerPrefs.SetString(Key, JsonUtility.ToJson(data));
+        PlayerPrefs.SetFloat(
+            VolumeKey,
+            SoundSlider.value
+        );
+
+        PlayerPrefs.SetString(
+            NameKey,
+            InputField.text
+        );
+
         PlayerPrefs.Save();
-        statusText.text = "Збережено ✓";
+
+        Debug.Log("Дані успішно збережено!");
     }
 
-    void ResetToDefaults()
+    // Скидання налаштувань
+    public void ResetData()
     {
-        data = new FormData();
-        PlayerPrefs.DeleteKey(Key);
-        Apply(data);
-        statusText.text = "Значення скинуто.";
+        SoundToggle.SetIsOnWithoutNotify(true);
+        SoundSlider.SetValueWithoutNotify(DefaultVolume);
+        InputField.SetTextWithoutNotify(DefaultName);
+
+        ApplySoundSettings();
+
+        SaveData();
+
+        Debug.Log("Налаштування скинуто!");
+    }
+
+    // Зміна стану звуку
+    private void OnSoundChanged(bool value)
+    {
+        ApplySoundSettings();
+    }
+
+    // Зміна гучності
+    private void OnVolumeChanged(float value)
+    {
+        ApplySoundSettings();
+    }
+
+    // Застосування налаштувань звуку
+    private void ApplySoundSettings()
+    {
+        AudioListener.volume = SoundToggle.isOn
+            ? SoundSlider.value
+            : 0f;
+    }
+
+    // Відкриття форми
+    public void OpenForm()
+    {
+        MainMenuPanel.SetActive(false);
+        FormPanel.SetActive(true);
+
+        LoadData();
+    }
+
+    // Повернення до головного меню
+    public void ReturnToMenu()
+    {
+        FormPanel.SetActive(false);
+        MainMenuPanel.SetActive(true);
+    }
+
+    private void OnDestroy()
+    {
+        SaveButton.onClick.RemoveListener(SaveData);
+        ResetButton.onClick.RemoveListener(ResetData);
+        MenuButton.onClick.RemoveListener(ReturnToMenu);
+
+        SoundToggle.onValueChanged.RemoveListener(OnSoundChanged);
+        SoundSlider.onValueChanged.RemoveListener(OnVolumeChanged);
     }
 }

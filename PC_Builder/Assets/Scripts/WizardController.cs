@@ -1,148 +1,263 @@
-﻿using System;
-using System.Collections.Generic;
-using System.IO;
+﻿
+using System;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+using VRLab.Networking;
 
 [Serializable]
-public class WizardStep
+public class QuizQuestion
 {
-    public string title;
-    public GameObject panel;
-    public bool isQuestion;
-    public Toggle[] answers;   // варіанти відповіді
-    public int correctIndex;   // індекс правильної
-}
+    [TextArea]
+    public string question;
 
-[Serializable]
-public class WizardResult
-{
-    public int score;
-    public int total;
-    public float percent;
-    public bool passed;
-    public float seconds;
-    public string finishedAt;
-}
+    public string[] answers;
 
-public enum WizardState { Running, Finished }
+    public int correctAnswerIndex;
+
+    [TextArea]
+    public string explanation;
+}
 
 public class WizardController : MonoBehaviour
 {
-    [SerializeField] WizardStep[] steps;
-    [SerializeField] GameObject resultPanel;
-    [SerializeField] TMP_Text stepLabel, hintText, resultText, nextLabel;
-    [SerializeField] Button backButton, nextButton, restartButton;
-    [SerializeField] Slider progress;
-    [SerializeField, Range(0, 1)] float passThreshold = 0.7f;
-
-    WizardState state;
-    int index;
-    float startTime;
-    readonly Dictionary<int, int> given = new Dictionary<int, int>();
-
-    void Awake()
+    public enum WizardState
     {
-        nextButton.onClick.AddListener(Next);
-        backButton.onClick.AddListener(Back);
-        restartButton.onClick.AddListener(Restart);
+        Intro,
+        Question,
+        Result
     }
 
-    void OnEnable() => Restart();
+    [Header("Panels")]
+    public GameObject introPanel;
+    public GameObject questionPanel;
+    public GameObject resultPanel;
 
-    void Restart()
+    [Header("Navigation")]
+    public GameObject mainMenuPanel;
+
+    [Header("Question UI")]
+    public TMP_Text questionText;
+    public TMP_Text progressText;
+    public TMP_Text feedbackText;
+
+    public Button[] answerButtons;
+    public TMP_Text[] answerButtonLabels;
+
+    public Button nextButton;
+
+    [Header("Result UI")]
+    public TMP_Text resultText;
+
+    [Header("Questions")]
+    public QuizQuestion[] questions;
+
+    [Header("Network report (Lab 4)")]
+    [Tooltip("Компонент WizardReportSender (на цьому ж об'єкті Test)")]
+    public WizardReportSender reportSender;
+
+    private WizardState currentState;
+
+    private int currentQuestionIndex;
+    private int score;
+
+    private bool answered;
+
+    void Start()
     {
-        resultText.text = "";
-        given.Clear();
-        foreach (var s in steps)
-            if (s.answers != null)
-                foreach (var t in s.answers) t.SetIsOnWithoutNotify(false);
+        if (reportSender == null)
+            reportSender = GetComponent<WizardReportSender>();
 
-        index = 0;
-        startTime = Time.time;
-        state = WizardState.Running;
+        ShowIntro();
+    }
+
+    // Відкриття екрану тестування
+    public void ShowIntro()
+    {
+        mainMenuPanel.SetActive(false);
+
+        currentState = WizardState.Intro;
+
+        introPanel.SetActive(true);
+        questionPanel.SetActive(false);
         resultPanel.SetActive(false);
-        ShowStep();
     }
 
-    void ShowStep()
+    // Повернення до головного меню
+    public void ReturnToMenu()
     {
-        for (int i = 0; i < steps.Length; i++)
-            steps[i].panel.SetActive(i == index);
+        if (reportSender != null && reportSender.IsSessionActive)
+            reportSender.FinishAndSend(completed: false);
 
-        stepLabel.text = $"Крок {index + 1}/{steps.Length}: {steps[index].title}";
-        progress.value = (float)index / steps.Length;
-        backButton.interactable = index > 0;
-        nextLabel.text = index == steps.Length - 1 ? "Завершити" : "Далі";
-        hintText.text = "";
+        currentState = WizardState.Intro;
+
+        mainMenuPanel.SetActive(true);
+
+        introPanel.SetActive(false);
+        questionPanel.SetActive(false);
+        resultPanel.SetActive(false);
     }
 
-    void Next()
+    // Початок тестування
+    public void StartWizard()
     {
-        Debug.Log("Next clicked");
-        if (state != WizardState.Running) return;
-
-        var step = steps[index];
-        if (step.isQuestion)
+        if (questions == null || questions.Length == 0)
         {
-            int sel = SelectedIndex(step);
-            if (sel < 0) { hintText.text = "Оберіть відповідь."; return; }
-            given[index] = sel;
+            Debug.LogError("Запитання не додані!");
+            return;
         }
 
-        if (index >= steps.Length - 1) { Finish(); return; }
-        index++;
-        ShowStep();
+        currentQuestionIndex = 0;
+        score = 0;
+
+        currentState = WizardState.Question;
+
+        if (reportSender != null)
+            reportSender.StartSession(questions.Length);
+
+        ShowQuestion();
     }
 
-    void Back()
+    // Відображення запитання
+    private void ShowQuestion()
     {
-        if (state != WizardState.Running || index == 0) return;
-        index--;
-        ShowStep();
-    }
+        introPanel.SetActive(false);
+        questionPanel.SetActive(true);
+        resultPanel.SetActive(false);
 
-    static int SelectedIndex(WizardStep s)
-    {
-        for (int i = 0; i < s.answers.Length; i++)
-            if (s.answers[i].isOn) return i;
-        return -1;
-    }
+        QuizQuestion question =
+            questions[currentQuestionIndex];
 
-    void Finish()
-    {
-        state = WizardState.Finished;
+        questionText.text = question.question;
 
-        int total = 0, score = 0;
-        for (int i = 0; i < steps.Length; i++)
+        progressText.text =
+            $"Запитання {currentQuestionIndex + 1} / {questions.Length}";
+
+        feedbackText.text = "";
+
+        answered = false;
+
+        nextButton.interactable = false;
+
+        if (reportSender != null)
+            reportSender.BeginStep(currentQuestionIndex + 1, question.question);
+
+        for (int i = 0; i < answerButtons.Length; i++)
         {
-            if (!steps[i].isQuestion) continue;
-            total++;
-            if (given.TryGetValue(i, out int a) && a == steps[i].correctIndex) score++;
+            Button button = answerButtons[i];
+
+            button.onClick.RemoveAllListeners();
+
+            if (i < question.answers.Length)
+            {
+                button.gameObject.SetActive(true);
+                button.interactable = true;
+
+                answerButtonLabels[i].text =
+                    question.answers[i];
+
+                int selectedIndex = i;
+
+                button.onClick.AddListener(
+                    () => SelectAnswer(selectedIndex)
+                );
+            }
+            else
+            {
+                button.gameObject.SetActive(false);
+            }
+        }
+    }
+
+    // Перевірка відповіді
+    private void SelectAnswer(int selectedIndex)
+    {
+        if (answered)
+            return;
+
+        answered = true;
+
+        QuizQuestion question =
+            questions[currentQuestionIndex];
+
+        bool isCorrect =
+            selectedIndex == question.correctAnswerIndex;
+
+        if (isCorrect)
+        {
+            score++;
+
+            feedbackText.text =
+                "Правильно! " + question.explanation;
+        }
+        else
+        {
+            feedbackText.text =
+                "Неправильно. " + question.explanation;
+
+            if (reportSender != null)
+                reportSender.RegisterError(
+                    $"Обрано \"{question.answers[selectedIndex]}\", " +
+                    $"правильно \"{question.answers[question.correctAnswerIndex]}\"");
         }
 
-        float percent = total == 0 ? 1f : (float)score / total;
-        var result = new WizardResult
+        if (reportSender != null)
+            reportSender.CompleteStep();
+
+        foreach (Button button in answerButtons)
         {
-            score = score,
-            total = total,
-            percent = percent * 100f,
-            passed = percent >= passThreshold,
-            seconds = Time.time - startTime,
-            finishedAt = DateTime.Now.ToString("s")
-        };
+            button.interactable = false;
+        }
 
-        File.WriteAllText(
-            Path.Combine(Application.persistentDataPath, "wizard_result.json"),
-            JsonUtility.ToJson(result, true));
+        nextButton.interactable = true;
+    }
 
-        foreach (var s in steps) s.panel.SetActive(false);
+    // Перехід до наступного запитання
+    public void NextQuestion()
+    {
+        if (!answered)
+            return;
+
+        currentQuestionIndex++;
+
+        if (currentQuestionIndex < questions.Length)
+        {
+            ShowQuestion();
+        }
+        else
+        {
+            ShowResult();
+        }
+    }
+
+    // Фінальний результат
+    private void ShowResult()
+    {
+        currentState = WizardState.Result;
+
+        introPanel.SetActive(false);
+        questionPanel.SetActive(false);
         resultPanel.SetActive(true);
-        progress.value = 1f;
-        stepLabel.text = "Результат";
-        resultText.text = $"{score}/{total} ({result.percent:0}%)\n" +
-                          (result.passed ? "Тест складено ✓" : "Тест не складено ✗") +
-                          $"\nЧас: {result.seconds:0} с";
+
+        resultText.text =
+            $"Тест завершено!\n\n" +
+            $"Правильних відповідей: {score} / {questions.Length}\n" +
+            $"Результат: {(float)score / questions.Length * 100:F0}%";
+
+        // Збереження результату
+        PlayerPrefs.SetInt("LastScore", score);
+        PlayerPrefs.SetInt("TotalQuestions", questions.Length);
+        PlayerPrefs.Save();
+
+        Debug.Log("Результат збережено: " + score);
+
+        if (reportSender != null)
+            reportSender.FinishAndSend(completed: true);
+    }
+
+    // Повторне проходження
+    public void RestartWizard()
+    {
+        StartWizard();
     }
 }
